@@ -2,14 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Printer, Save, FileText, DollarSign, Calendar, Info } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
-// Use the absolute path for the generated logo
-const LOGO_URL = "/client_logo.png";
-
 const ReceiptModal = ({ isOpen, onClose, tenant, onSave }) => {
     const { success, error } = useToast();
+    const { activeAgency } = useAuth();
     const [loading, setLoading] = useState(false);
     const printRef = useRef();
 
@@ -430,13 +429,20 @@ const ReceiptModal = ({ isOpen, onClose, tenant, onSave }) => {
                         <div className="receipt-paper">
                             {/* Header */}
                             <div className="receipt-header">
-                                <div className="receipt-logo">
-                                    <img src={LOGO_URL} alt="Company Logo" />
-                                </div>
+                                {activeAgency?.logo_url && (
+                                    <div className="receipt-logo">
+                                        <img src={activeAgency.logo_url} alt={activeAgency.name || 'Logo'} />
+                                    </div>
+                                )}
                                 <div className="receipt-company-info">
-                                    <h1>InmoApp - Gestión Inmobiliaria</h1>
-                                    <p>Propiedades y Administraciones</p>
-                                    <p>Tel: +54 9 123 45678 | Email: contacto@inmoapp.com</p>
+                                    <h1>{activeAgency?.name || 'InmoApp - Gestión Inmobiliaria'}</h1>
+                                    <p>{activeAgency?.address || 'Propiedades y Administraciones'}{activeAgency?.city ? ` • ${activeAgency.city}` : ''}</p>
+                                    <p>
+                                        {[
+                                            activeAgency?.phone ? `Tel: ${activeAgency.phone}` : null,
+                                            activeAgency?.email ? `Email: ${activeAgency.email}` : null,
+                                        ].filter(Boolean).join(' | ') || 'Gestión Inmobiliaria'}
+                                    </p>
                                 </div>
                                 <div className="receipt-type">
                                     <div className="receipt-box">R</div>

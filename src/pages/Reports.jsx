@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { TrendingUp, TrendingDown, RefreshCw, Download, FileText, Calendar, User, DollarSign, PieChart, Printer } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 
 const Reports = () => {
     const { success, error } = useToast();
+    const { activeAgency } = useAuth();
     const [cashFlow, setCashFlow] = useState({ income: 0, expenses: 0, balance: 0 });
     const [cfType, setCfType] = useState('monthly');
     const [cfDate, setCfDate] = useState(new Date().toISOString().split('T')[0]);
@@ -22,7 +24,7 @@ const Reports = () => {
 
     const fetchOwners = () => {
         api.get('/owners')
-            .then(res => setOwners(res.data))
+            .then(res => setOwners(Array.isArray(res.data) ? res.data : (res.data?.data || [])))
             .catch(err => error('Err: No se pudo cargar propietarios'));
     };
 
@@ -187,7 +189,9 @@ const Reports = () => {
                                 <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                                     <td style={{ padding: '1.25rem 0' }}>
                                         <div style={{ fontWeight: 600 }}>Honorarios de Administración</div>
-                                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Comisión Estándar 10%</div>
+                                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                                            Comisión ({liquidation.commission_rate ?? activeAgency?.commission_rate ?? 10}%)
+                                        </div>
                                     </td>
                                     <td style={{ padding: '1.25rem 0', textAlign: 'right', fontWeight: 600, color: '#ef4444' }}>- ${new Intl.NumberFormat('es-AR').format(liquidation.commission)}</td>
                                 </tr>
@@ -204,7 +208,7 @@ const Reports = () => {
                     </div>
 
                     <div style={{ marginTop: '3rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                        Este documento es una liquidación interna de Sanchez Inmobiliaria. Sujetos a validación contable.
+                        Este documento es una liquidación interna de {activeAgency?.name || 'InmoApp'}. Sujeto a validación contable.
                     </div>
                 </div>
             )}

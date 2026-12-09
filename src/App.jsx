@@ -12,6 +12,8 @@ import Contracts from './pages/Contracts';
 import Reports from './pages/Reports';
 import Maintenances from './pages/Maintenances';
 import Guarantors from './pages/Guarantors';
+import AgencySettings from './pages/AgencySettings';
+import AdminAgencies from './pages/AdminAgencies';
 import Layout from './components/Layout';
 import BlockedModal from './components/BlockedModal';
 import './index.css';
@@ -26,6 +28,19 @@ const PrivateRoute = ({ children }) => {
     return user ? children : <Navigate to="/login" />;
 };
 
+const AgencyRoute = ({ children }) => {
+    const { activeAgency, isSuperAdmin } = useAuth();
+    if (!activeAgency && isSuperAdmin) {
+        return <Navigate to="/admin/agencies" replace />;
+    }
+    return children;
+};
+
+const SuperAdminRoute = ({ children }) => {
+    const { isSuperAdmin } = useAuth();
+    return isSuperAdmin ? children : <Navigate to="/" replace />;
+};
+
 function App() {
     return (
         <AuthProvider>
@@ -36,14 +51,16 @@ function App() {
                         <Routes>
                             <Route path="/login" element={<Login />} />
                             <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
-                                <Route index element={<Dashboard />} />
-                                <Route path="owners" element={<Owners />} />
-                                <Route path="properties" element={<Properties />} />
-                                <Route path="tenants" element={<Tenants />} />
-                                <Route path="contracts" element={<Contracts />} />
-                                <Route path="reports" element={<Reports />} />
-                                <Route path="maintenances" element={<Maintenances />} />
-                                <Route path="guarantors" element={<Guarantors />} />
+                                <Route index element={<AgencyRoute><Dashboard /></AgencyRoute>} />
+                                <Route path="owners" element={<AgencyRoute><Owners /></AgencyRoute>} />
+                                <Route path="properties" element={<AgencyRoute><Properties /></AgencyRoute>} />
+                                <Route path="tenants" element={<AgencyRoute><Tenants /></AgencyRoute>} />
+                                <Route path="contracts" element={<AgencyRoute><Contracts /></AgencyRoute>} />
+                                <Route path="reports" element={<AgencyRoute><Reports /></AgencyRoute>} />
+                                <Route path="maintenances" element={<AgencyRoute><Maintenances /></AgencyRoute>} />
+                                <Route path="guarantors" element={<AgencyRoute><Guarantors /></AgencyRoute>} />
+                                <Route path="settings" element={<AgencyRoute><AgencySettings /></AgencyRoute>} />
+                                <Route path="admin/agencies" element={<SuperAdminRoute><AdminAgencies /></SuperAdminRoute>} />
                             </Route>
                         </Routes>
                     </Router>

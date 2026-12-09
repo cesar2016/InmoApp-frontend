@@ -5,25 +5,33 @@ import { useNavigate } from 'react-router-dom';
 import { Lock, Mail, Building2, ArrowRight } from 'lucide-react';
 
 const Login = () => {
-    const [email, setEmail] = useState('admin@inmoapp.com');
-    const [password, setPassword] = useState('admin123');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
-    const { login } = useAuth();
+    const { login, publicBrand } = useAuth();
     const { error, success } = useToast();
     const navigate = useNavigate();
+
+    const brandName = publicBrand?.name || 'InmoApp';
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
         try {
-            await login(email, password);
+            const data = await login(email, password);
             success('¡Bienvenido de nuevo!');
-            navigate('/');
+            if (data?.user?.role === 'super_admin') {
+                navigate('/admin/agencies');
+            } else {
+                navigate('/');
+            }
         } catch (err) {
             const code = err.response?.data?.code;
             const msg = err.response?.data?.message;
             if (code === 'payment_expired') {
                 error(msg || 'Su periodo de prueba GRATUITO ha caducado, póngase en contacto con el Server Administrator');
+            } else if (code === 'wrong_agency_domain' || code === 'agency_missing') {
+                error(msg || 'No tenés acceso a esta inmobiliaria.');
             } else {
                 error('Credenciales inválidas. Por favor, reintenta.');
             }
@@ -52,21 +60,31 @@ const Login = () => {
                 borderRadius: '2rem'
             }}>
                 <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
-                    <div style={{
-                        width: '64px',
-                        height: '64px',
-                        background: 'linear-gradient(135deg, var(--primary), var(--secondary))',
-                        borderRadius: '1.25rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        margin: '0 auto 1.25rem',
-                        boxShadow: '0 10px 20px rgba(249, 115, 22, 0.2)'
-                    }}>
-                        <Building2 color="white" size={32} />
-                    </div>
+                    {publicBrand?.logo_url ? (
+                        <div style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'center' }}>
+                            <img
+                                src={publicBrand.logo_url}
+                                alt={brandName}
+                                style={{ maxHeight: '72px', maxWidth: '220px', objectFit: 'contain' }}
+                            />
+                        </div>
+                    ) : (
+                        <div style={{
+                            width: '64px',
+                            height: '64px',
+                            background: 'linear-gradient(135deg, var(--primary), var(--secondary))',
+                            borderRadius: '1.25rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            margin: '0 auto 1.25rem',
+                            boxShadow: '0 10px 20px rgba(249, 115, 22, 0.2)'
+                        }}>
+                            <Building2 color="white" size={32} />
+                        </div>
+                    )}
                     <h1 style={{ fontSize: '1.75rem', marginBottom: '0.5rem', fontWeight: '800', background: 'linear-gradient(to right, #f97316, #8b5cf6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-                        InmoApp
+                        {brandName}
                     </h1>
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Gestión inmobiliaria inteligente y moderna.</p>
                 </div>
@@ -80,7 +98,7 @@ const Login = () => {
                                 type="email"
                                 value={email}
                                 onChange={e => setEmail(e.target.value)}
-                                placeholder="name@company.com"
+                                placeholder="usuario@inmobiliaria.com"
                                 style={{ paddingLeft: '2.75rem', borderRadius: '1rem', background: 'white' }}
                                 required
                             />
@@ -121,15 +139,11 @@ const Login = () => {
                         {loading ? 'Accediendo...' : 'Ingresar al Portal'}
                         {!loading && <ArrowRight size={18} />}
                     </button>
-
-                    <div style={{ textAlign: 'center', marginTop: '1rem' }}>
-                        <a href="#" style={{ color: 'var(--secondary)', fontSize: '0.85rem', textDecoration: 'none', fontWeight: '600' }}>¿Olvidaste tu contraseña?</a>
-                    </div>
                 </form>
             </div>
 
             <div style={{ position: 'absolute', bottom: '2rem', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-                &copy; 2026 InmoApp • Sanchez Inmobiliaria
+                &copy; {new Date().getFullYear()} {brandName}
             </div>
         </div>
     );

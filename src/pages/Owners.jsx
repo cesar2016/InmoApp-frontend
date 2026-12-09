@@ -5,10 +5,12 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
+import { useAuth } from '../context/AuthContext';
 
 const Owners = () => {
     const { success, error } = useToast();
     const { confirm } = useConfirm();
+    const { activeAgency } = useAuth();
     const [owners, setOwners] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
@@ -570,13 +572,17 @@ const Owners = () => {
 
                                 <div className="print-section" id="printable-receipt" style={{ background: 'white', padding: '2rem', border: '1px solid var(--border)', borderRadius: '8px' }}>
                                     <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1.5rem' }}>
-                                        <img src="/client_logo.png" alt="SC Inmobiliaria" style={{ maxHeight: '80px', objectFit: 'contain' }} />
+                                        {activeAgency?.logo_url ? (
+                                            <img src={activeAgency.logo_url} alt={activeAgency.name || 'Inmobiliaria'} style={{ maxHeight: '80px', objectFit: 'contain' }} />
+                                        ) : (
+                                            <h2 style={{ margin: 0 }}>{activeAgency?.name || 'InmoApp'}</h2>
+                                        )}
                                     </div>
                                     <table className="liq-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                                         <thead>
                                             <tr>
                                                 <th style={{ fontSize: '1.1rem', textAlign: 'left', padding: '10px' }}>Sr: {(liquidatingOwner?.first_name || 'Propietario').toUpperCase()} {(liquidatingOwner?.last_name || '').toUpperCase()}</th>
-                                                <th style={{ fontSize: '1.1rem', textAlign: 'right', padding: '10px' }}>San Cristobal {getMonthName(liqData.month)} {liqData.year}</th>
+                                                <th style={{ fontSize: '1.1rem', textAlign: 'right', padding: '10px' }}>{activeAgency?.city ? `${activeAgency.city} ` : ''}{getMonthName(liqData.month)} {liqData.year}</th>
                                             </tr>
                                         </thead>
                                         <tbody>

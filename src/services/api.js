@@ -2,7 +2,6 @@ import axios from 'axios';
 
 // Use `VITE_API_URL` if defined, otherwise default to local development port seen in terminal (8191)
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8191/api';
-//const baseURL = 'https://inmo-app-anmoapp-backend.qiaz7f.easypanel.host/api';
 
 const api = axios.create({
   baseURL,
@@ -13,6 +12,17 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+
+  // Modo soporte SuperAdmin: selecciona la inmobiliaria activa vía header
+  const activeAgencyId = localStorage.getItem('active_agency_id');
+  if (activeAgencyId) {
+    config.headers['X-Agency-Id'] = activeAgencyId;
+  }
+
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    config.headers['X-Agency-Host'] = window.location.hostname;
+  }
+
   return config;
 });
 
@@ -25,6 +35,8 @@ api.interceptors.response.use(
 
     if (code === 'payment_expired') {
       localStorage.removeItem('token');
+      localStorage.removeItem('active_agency_id');
+      localStorage.removeItem('active_agency_cache');
       window.dispatchEvent(
         new CustomEvent('app:blocked', {
           detail: {
@@ -37,6 +49,8 @@ api.interceptors.response.use(
       );
     } else if (status === 401) {
       localStorage.removeItem('token');
+      localStorage.removeItem('active_agency_id');
+      localStorage.removeItem('active_agency_cache');
     }
 
     return Promise.reject(error);
