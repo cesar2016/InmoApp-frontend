@@ -18,11 +18,23 @@ const Dashboard = () => {
         increase_alerts: [],
         missing_payments: []
     });
+    const [contractsCount, setContractsCount] = useState(0);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        api.get('/reports/alerts')
-            .then(res => setAlerts(res.data))
+        Promise.all([
+            api.get('/reports/alerts'),
+            api.get('/contracts')
+        ])
+            .then(([alertsRes, contractsRes]) => {
+                setAlerts({
+                    expiring_contracts: Array.isArray(alertsRes.data?.expiring_contracts) ? alertsRes.data.expiring_contracts : [],
+                    increase_alerts: Array.isArray(alertsRes.data?.increase_alerts) ? alertsRes.data.increase_alerts : [],
+                    missing_payments: Array.isArray(alertsRes.data?.missing_payments) ? alertsRes.data.missing_payments : [],
+                });
+                const list = Array.isArray(contractsRes.data) ? contractsRes.data : (contractsRes.data?.data || []);
+                setContractsCount(list.filter(c => c.is_active).length);
+            })
             .catch(err => console.error(err))
             .finally(() => setLoading(false));
     }, []);
@@ -31,7 +43,7 @@ const Dashboard = () => {
         { name: 'Vencimientos', value: alerts.expiring_contracts.length, icon: <Calendar />, color: '#ef4444', bg: '#fee2e2' },
         { name: 'Aumentos', value: alerts.increase_alerts.length, icon: <TrendingUp />, color: '#8b5cf6', bg: '#ddd6fe' },
         { name: 'Sin Pago', value: alerts.missing_payments.length, icon: <AlertCircle />, color: '#f59e0b', bg: '#fef3c7' },
-        { name: 'Contratos', value: '12', icon: <FileText />, color: '#3b82f6', bg: '#dbeafe' }, // Placeholder for total
+        { name: 'Contratos', value: contractsCount, icon: <FileText />, color: '#3b82f6', bg: '#dbeafe' },
     ];
 
     if (loading) return (
