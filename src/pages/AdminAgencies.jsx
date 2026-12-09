@@ -5,12 +5,15 @@ import {
     Plus,
     Globe,
     Users,
-    Ban,
+    CreditCard,
+    DollarSign,
+    Calendar,
+    Clock,
     CheckCircle2,
     LogIn,
     Trash2,
     X,
-    ShieldAlert
+    ShieldAlert,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -29,6 +32,58 @@ const EMPTY_AGENCY_FORM = {
     admin_name: '',
     admin_email: '',
     admin_password: '',
+};
+
+const getTodayDateInput = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
+
+const createInitialPaymentForm = () => ({
+    days: '30',
+    amount: '',
+    paid_at: getTodayDateInput(),
+    notes: '',
+});
+
+const formatMoney = (value) => `$${new Intl.NumberFormat('es-AR').format(Number(value || 0))}`;
+
+const formatDateShort = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
+    return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+const computePreviewExpiry = (agency, daysVal, paidAtStr) => {
+    const days = parseInt(daysVal, 10);
+    if (!days || days < 1) return null;
+
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let paidDate = now;
+    let isBackdated = false;
+
+    if (paidAtStr) {
+        const [y, m, d] = paidAtStr.split('-').map(Number);
+        if (y && m && d) {
+            const parsed = new Date(y, m - 1, d);
+            if (parsed < todayStart) {
+                paidDate = parsed;
+                isBackdated = true;
+            }
+        }
+    }
+
+    const currentExpiry = agency?.subscription_expires_at ? new Date(agency.subscription_expires_at) : null;
+    const isStacking = Boolean(!isBackdated && currentExpiry && currentExpiry > now);
+    const baseDate = isStacking ? new Date(currentExpiry) : new Date(paidDate);
+    baseDate.setDate(baseDate.getDate() + days);
+
+    return { date: baseDate, isStacking };
 };
 
 const AdminAgencies = () => {
@@ -59,6 +114,13 @@ const AdminAgencies = () => {
         password: '',
         role: 'agency_admin',
     });
+
+    // Modal pagos y suscripción
+    const [paymentsAgency, setPaymentsAgency] = useState(null);
+    const [agencyPayments, setAgencyPayments] = useState([]);
+    const [loadingPayments, setLoadingPayments] = useState(false);
+    const [submittingPayment, setSubmittingPayment] = useState(false);
+    const [paymentForm, setPaymentForm] = useState(createInitialPaymentForm);
 
     const fetchAgencies = async () => {
         setLoading(true);
@@ -93,26 +155,6 @@ const AdminAgencies = () => {
             error(err.response?.data?.message || 'No se pudo crear la inmobiliaria');
         } finally {
             setSubmitting(false);
-        }
-    };
-
-    const handleToggleSuspend = async (agency) => {
-        const isSuspended = agency.is_suspended;
-        const ok = await confirm(
-            isSuspended ? '¿Reactivar Inmobiliaria?' : '¿Suspender Inmobiliaria?',
-            isSuspended
-                ? `Los usuarios de "${agency.name}" volverán a tener acceso inmediato al sistema.`
-                : `Todos los usuarios de "${agency.name}" quedarán bloqueados con aviso de pago vencido.`
-        );
-        if (!ok) return;
-
-        try {
-            const action = isSuspended ? 'activate' : 'suspend';
-            await api.post(`/admin/agencies/${agency.id}/${action}`);
-            success(isSuspended ? 'Inmobiliaria reactivada' : 'Inmobiliaria suspendida');
-            fetchAgencies();
-        } catch {
-            error('No se pudo actualizar el estado de la inmobiliaria');
         }
     };
 
@@ -188,8 +230,92 @@ const AdminAgencies = () => {
         }
     };
 
-    const activeCount = agencies.filter((a) => !a.is_suspended).length;
-    const suspendedCount = agencies.length - activeCount;
+    const openPaymentsModal = async (agency) => {
+        setPaymentsAgency(agency);
+        setPaymentForm(createInitialPaymentForm());
+        setLoadingPayments(true);
+        try {
+            const res = await api.get(`/admin/agencies/${agency.id}/payments`);
+            if (res.data?.agency) {
+                setPaymentsAgency(res.data.agency);
+            }
+            setAgencyPayments(Array.isArray(res.data?.payments) ? res.data.payments : []);
+        } catch {
+            error('Error al cargar el historial de pagos de la inmobiliaria');
+        } finally {
+            setLoadingPayments(false);
+        }
+    };
+
+    const handleRegisterPayment = async (e) => {
+        e.preventDefault();
+        if (!paymentsAgency) return;
+
+        const days = parseInt(paymentForm.days, 10);
+        if (!days || days < 1) {
+            error('Ingresá una cantidad válida de días (mínimo 1)');
+            return;
+        }
+        if (paymentForm.amount === '' || Number(paymentForm.amount) < 0) {
+            error('Ingresá un monto válido');
+            return;
+        }
+
+        setSubmittingPayment(true);
+        try {
+            const payload = {
+                days,
+                amount: Number(paymentForm.amount),
+                paid_at: paymentForm.paid_at || undefined,
+                notes: paymentForm.notes.trim() || undefined,
+            };
+            const res = await api.post(`/admin/agencies/${paymentsAgency.id}/payments`, payload);
+            success('Pago registrado y vigencia actualizada');
+
+            const updatedAgency = res.data?.agency || paymentsAgency;
+            setPaymentsAgency(updatedAgency);
+            if (res.data?.payment) {
+                setAgencyPayments((prev) => [res.data.payment, ...prev]);
+            }
+            setPaymentForm(createInitialPaymentForm());
+            fetchAgencies();
+        } catch (err) {
+            const errors = err.response?.data?.errors;
+            const firstErr = errors ? Object.values(errors).flat()[0] : null;
+            error(firstErr || err.response?.data?.message || 'No se pudo registrar el pago');
+        } finally {
+            setSubmittingPayment(false);
+        }
+    };
+
+    const handleDeletePayment = async (payment) => {
+        if (!paymentsAgency) return;
+        const ok = await confirm(
+            '¿Eliminar registro de pago?',
+            `Se eliminará el pago de ${formatMoney(payment.amount)} (${payment.days} días) y se recalculará el vencimiento de "${paymentsAgency.name}".`
+        );
+        if (!ok) return;
+
+        try {
+            const res = await api.delete(`/admin/agencies/${paymentsAgency.id}/payments/${payment.id}`);
+            success('Pago eliminado correctamente');
+            if (res.data?.agency) {
+                setPaymentsAgency(res.data.agency);
+            }
+            setAgencyPayments((prev) => prev.filter((p) => p.id !== payment.id));
+            fetchAgencies();
+        } catch {
+            error('No se pudo eliminar el registro de pago');
+        }
+    };
+
+    const activeCount = agencies.filter((a) => !a.is_blocked).length;
+    const blockedCount = agencies.length - activeCount;
+    const totalCollected = agencies.reduce((sum, a) => sum + Number(a.subscription_payments_sum_amount || 0), 0);
+
+    const previewExpiry = paymentsAgency
+        ? computePreviewExpiry(paymentsAgency, paymentForm.days, paymentForm.paid_at)
+        : null;
 
     return (
         <div style={{ animation: 'slideIn 0.4s ease-out' }}>
@@ -197,7 +323,7 @@ const AdminAgencies = () => {
                 <div>
                     <h1 style={{ marginBottom: '0.25rem' }}>Gestión de Inmobiliarias (SaaS)</h1>
                     <p style={{ color: 'var(--text-muted)' }}>
-                        Administrá tenants, dominios propios, usuarios y estado de suscripción desde un solo panel.
+                        Administrá tenants, dominios propios, usuarios, pagos y vigencia de suscripciones desde un solo panel.
                     </p>
                 </div>
                 <button className="btn btn-orange" onClick={() => setShowCreateModal(true)}>
@@ -206,7 +332,7 @@ const AdminAgencies = () => {
             </div>
 
             {/* KPIs */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
                 <div className="card">
                     <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Total Inmobiliarias</div>
                     <div style={{ fontSize: '2rem', fontWeight: 800 }}>{agencies.length}</div>
@@ -216,8 +342,12 @@ const AdminAgencies = () => {
                     <div style={{ fontSize: '2rem', fontWeight: 800, color: '#16a34a' }}>{activeCount}</div>
                 </div>
                 <div className="card">
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Suspendidas</div>
-                    <div style={{ fontSize: '2rem', fontWeight: 800, color: '#ef4444' }}>{suspendedCount}</div>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Vencidas / Bloqueadas</div>
+                    <div style={{ fontSize: '2rem', fontWeight: 800, color: '#ef4444' }}>{blockedCount}</div>
+                </div>
+                <div className="card">
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Total Recaudado</div>
+                    <div style={{ fontSize: '1.85rem', fontWeight: 800, color: '#059669' }}>{formatMoney(totalCollected)}</div>
                 </div>
             </div>
 
@@ -230,7 +360,7 @@ const AdminAgencies = () => {
                                 <th>Inmobiliaria</th>
                                 <th>Dominios Propios</th>
                                 <th>Métricas</th>
-                                <th>Estado</th>
+                                <th>Suscripción / Estado</th>
                                 <th style={{ textAlign: 'right' }}>Acciones</th>
                             </tr>
                         </thead>
@@ -239,111 +369,143 @@ const AdminAgencies = () => {
                                 <tr><td colSpan="5" style={{ textAlign: 'center', padding: '1rem' }}><TenantLoader compact /></td></tr>
                             ) : agencies.length === 0 ? (
                                 <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>No hay inmobiliarias registradas.</td></tr>
-                            ) : agencies.map((agency) => (
-                                <tr key={agency.id}>
-                                    <td>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                            <div style={{
-                                                width: '40px',
-                                                height: '40px',
-                                                borderRadius: '10px',
-                                                background: 'rgba(139, 92, 246, 0.1)',
-                                                color: 'var(--secondary)',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                overflow: 'hidden',
-                                                flexShrink: 0,
-                                            }}>
-                                                {agency.logo_url ? (
-                                                    <img src={agency.logo_url} alt={agency.name} style={{ maxWidth: '36px', maxHeight: '36px', objectFit: 'contain' }} />
-                                                ) : (
-                                                    <Building2 size={20} />
-                                                )}
-                                            </div>
-                                            <div>
-                                                <div style={{ fontWeight: 700 }}>{agency.name}</div>
-                                                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                                                    {agency.slug}{agency.city ? ` • ${agency.city}` : ''} • {agency.commission_rate}% com.
+                            ) : agencies.map((agency) => {
+                                const isExpiringSoon = !agency.is_blocked && agency.days_remaining !== null && agency.days_remaining <= 5;
+                                return (
+                                    <tr key={agency.id}>
+                                        <td>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                <div style={{
+                                                    width: '40px',
+                                                    height: '40px',
+                                                    borderRadius: '10px',
+                                                    background: 'rgba(139, 92, 246, 0.1)',
+                                                    color: 'var(--secondary)',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    overflow: 'hidden',
+                                                    flexShrink: 0,
+                                                }}>
+                                                    {agency.logo_url ? (
+                                                        <img src={agency.logo_url} alt={agency.name} style={{ maxWidth: '36px', maxHeight: '36px', objectFit: 'contain' }} />
+                                                    ) : (
+                                                        <Building2 size={20} />
+                                                    )}
+                                                </div>
+                                                <div>
+                                                    <div style={{ fontWeight: 700 }}>{agency.name}</div>
+                                                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                                                        {agency.slug}{agency.city ? ` • ${agency.city}` : ''} • {agency.commission_rate}% com.
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        {Array.isArray(agency.domains) && agency.domains.length > 0 ? (
-                                            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                                                {agency.domains.map((d) => (
-                                                    <span key={d.id} style={{
-                                                        fontSize: '0.78rem',
-                                                        padding: '0.2rem 0.6rem',
-                                                        borderRadius: '999px',
-                                                        background: '#f1f5f9',
-                                                        fontWeight: 600,
-                                                    }}>
-                                                        {d.domain}
+                                        </td>
+                                        <td>
+                                            {Array.isArray(agency.domains) && agency.domains.length > 0 ? (
+                                                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                                    {agency.domains.map((d) => (
+                                                        <span key={d.id} style={{
+                                                            fontSize: '0.78rem',
+                                                            padding: '0.2rem 0.6rem',
+                                                            borderRadius: '999px',
+                                                            background: '#f1f5f9',
+                                                            fontWeight: 600,
+                                                        }}>
+                                                            {d.domain}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Dominio general</span>
+                                            )}
+                                        </td>
+                                        <td style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                                            <div>{agency.users_count ?? 0} usuarios • {agency.properties_count ?? 0} prop. • {agency.contracts_count ?? 0} contr.</div>
+                                            {Number(agency.subscription_payments_sum_amount || 0) > 0 && (
+                                                <div style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 600, marginTop: '2px' }}>
+                                                    Abonado: {formatMoney(agency.subscription_payments_sum_amount)} ({agency.subscription_payments_count ?? 0})
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td>
+                                            {agency.is_blocked ? (
+                                                <div>
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '0.25rem 0.65rem', borderRadius: '999px', background: '#fef2f2', color: '#dc2626', fontSize: '0.8rem', fontWeight: 600 }}>
+                                                        <ShieldAlert size={14} /> {agency.is_subscription_expired ? 'Bloqueada (vencida)' : 'Suspendida'}
                                                     </span>
-                                                ))}
+                                                    {agency.subscription_expires_at && (
+                                                        <div style={{ fontSize: '0.76rem', color: '#dc2626', marginTop: '4px' }}>
+                                                            Venció: {formatDateShort(agency.subscription_expires_at)}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ) : isExpiringSoon ? (
+                                                <div>
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '0.25rem 0.65rem', borderRadius: '999px', background: '#fef3c7', color: '#b45309', fontSize: '0.8rem', fontWeight: 600 }}>
+                                                        <Clock size={14} /> Por vencer ({agency.days_remaining} d)
+                                                    </span>
+                                                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                                                        Vence: {formatDateShort(agency.subscription_expires_at)}
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div>
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '0.25rem 0.65rem', borderRadius: '999px', background: '#f0fdf4', color: '#16a34a', fontSize: '0.8rem', fontWeight: 600 }}>
+                                                        <CheckCircle2 size={14} /> Activa{agency.days_remaining !== null ? ` (${agency.days_remaining} d)` : ''}
+                                                    </span>
+                                                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                                                        {agency.subscription_expires_at
+                                                            ? `Vence: ${formatDateShort(agency.subscription_expires_at)}`
+                                                            : 'Sin pagos registrados'}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td>
+                                            <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                                                <button
+                                                    className="btn btn-primary"
+                                                    style={{ padding: '0.45rem 0.75rem', fontSize: '0.8rem' }}
+                                                    onClick={() => handleEnterAgency(agency)}
+                                                    title="Entrar en modo soporte"
+                                                >
+                                                    <LogIn size={15} /> Entrar
+                                                </button>
+                                                <button
+                                                    className="btn"
+                                                    style={{ padding: '0.45rem 0.7rem', fontSize: '0.8rem', background: '#f1f5f9' }}
+                                                    onClick={() => setDomainAgency(agency)}
+                                                    title="Gestionar dominios propios"
+                                                >
+                                                    <Globe size={15} /> Dominios
+                                                </button>
+                                                <button
+                                                    className="btn"
+                                                    style={{ padding: '0.45rem 0.7rem', fontSize: '0.8rem', background: '#f1f5f9' }}
+                                                    onClick={() => openUsersModal(agency)}
+                                                    title="Gestionar usuarios"
+                                                >
+                                                    <Users size={15} /> Usuarios
+                                                </button>
+                                                <button
+                                                    className="btn"
+                                                    style={{
+                                                        padding: '0.45rem 0.75rem',
+                                                        fontSize: '0.8rem',
+                                                        background: agency.is_blocked ? '#fef2f2' : '#ecfdf5',
+                                                        color: agency.is_blocked ? '#dc2626' : '#059669',
+                                                    }}
+                                                    onClick={() => openPaymentsModal(agency)}
+                                                    title="Gestionar pagos y vencimiento"
+                                                >
+                                                    <CreditCard size={15} /> Pagos
+                                                </button>
                                             </div>
-                                        ) : (
-                                            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Dominio general</span>
-                                        )}
-                                    </td>
-                                    <td style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                        {agency.users_count ?? 0} usuarios • {agency.properties_count ?? 0} prop. • {agency.contracts_count ?? 0} contr.
-                                    </td>
-                                    <td>
-                                        {agency.is_suspended ? (
-                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '0.25rem 0.65rem', borderRadius: '999px', background: '#fef2f2', color: '#dc2626', fontSize: '0.8rem', fontWeight: 600 }}>
-                                                <ShieldAlert size={14} /> Suspendida
-                                            </span>
-                                        ) : (
-                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '0.25rem 0.65rem', borderRadius: '999px', background: '#f0fdf4', color: '#16a34a', fontSize: '0.8rem', fontWeight: 600 }}>
-                                                <CheckCircle2 size={14} /> Activa
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td>
-                                        <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                                            <button
-                                                className="btn btn-primary"
-                                                style={{ padding: '0.45rem 0.75rem', fontSize: '0.8rem' }}
-                                                onClick={() => handleEnterAgency(agency)}
-                                                title="Entrar en modo soporte"
-                                            >
-                                                <LogIn size={15} /> Entrar
-                                            </button>
-                                            <button
-                                                className="btn"
-                                                style={{ padding: '0.45rem 0.7rem', fontSize: '0.8rem', background: '#f1f5f9' }}
-                                                onClick={() => setDomainAgency(agency)}
-                                                title="Gestionar dominios propios"
-                                            >
-                                                <Globe size={15} /> Dominios
-                                            </button>
-                                            <button
-                                                className="btn"
-                                                style={{ padding: '0.45rem 0.7rem', fontSize: '0.8rem', background: '#f1f5f9' }}
-                                                onClick={() => openUsersModal(agency)}
-                                                title="Gestionar usuarios"
-                                            >
-                                                <Users size={15} /> Usuarios
-                                            </button>
-                                            <button
-                                                className="btn"
-                                                style={{
-                                                    padding: '0.45rem 0.7rem',
-                                                    fontSize: '0.8rem',
-                                                    background: agency.is_suspended ? '#f0fdf4' : '#fef2f2',
-                                                    color: agency.is_suspended ? '#16a34a' : '#dc2626',
-                                                }}
-                                                onClick={() => handleToggleSuspend(agency)}
-                                            >
-                                                <Ban size={15} /> {agency.is_suspended ? 'Activar' : 'Suspender'}
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
@@ -351,7 +513,7 @@ const AdminAgencies = () => {
 
             {/* Modal Nueva Inmobiliaria */}
             {showCreateModal && (
-                <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem' }}>
+                <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem' }}>
                     <div className="card" style={{ width: '100%', maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                             <h2 style={{ margin: 0 }}>Nueva Inmobiliaria</h2>
@@ -416,7 +578,7 @@ const AdminAgencies = () => {
 
             {/* Modal Dominios */}
             {domainAgency && (
-                <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem' }}>
+                <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem' }}>
                     <div className="card" style={{ width: '100%', maxWidth: '520px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                             <h3 style={{ margin: 0 }}>Dominios de {domainAgency.name}</h3>
@@ -454,7 +616,7 @@ const AdminAgencies = () => {
 
             {/* Modal Usuarios */}
             {usersAgency && (
-                <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem' }}>
+                <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem' }}>
                     <div className="card" style={{ width: '100%', maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                             <h3 style={{ margin: 0 }}>Usuarios de {usersAgency.name}</h3>
@@ -502,6 +664,232 @@ const AdminAgencies = () => {
                                 ))}
                             </div>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Pagos y Control de Suscripción */}
+            {paymentsAgency && (
+                <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem' }}>
+                    <div className="card" style={{ width: '100%', maxWidth: '780px', maxHeight: '90vh', overflowY: 'auto', padding: '2rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.25rem', gap: '1rem' }}>
+                            <div>
+                                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <CreditCard size={22} color="#059669" /> Pagos — {paymentsAgency.name}
+                                </h2>
+                                <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginTop: '0.25rem' }}>
+                                    Registrá pagos por días y monto. Superado el vencimiento, el tenant queda bloqueado automáticamente por falta de pago.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setPaymentsAgency(null)}
+                                style={{ background: '#f8fafc', border: 'none', padding: '8px', borderRadius: '8px', cursor: 'pointer' }}
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        {/* Resumen de vigencia actual */}
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.85rem', marginBottom: '1.5rem' }}>
+                            <div style={{ background: '#f8fafc', padding: '0.9rem 1rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Estado actual</div>
+                                {paymentsAgency.is_blocked ? (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#dc2626', fontWeight: 700, fontSize: '0.9rem' }}>
+                                        <ShieldAlert size={15} /> {paymentsAgency.is_subscription_expired ? 'Bloqueada por pago vencido' : 'Suspendida'}
+                                    </span>
+                                ) : (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#16a34a', fontWeight: 700, fontSize: '0.9rem' }}>
+                                        <CheckCircle2 size={15} /> Activa
+                                    </span>
+                                )}
+                            </div>
+                            <div style={{ background: '#f8fafc', padding: '0.9rem 1rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <Calendar size={13} /> Vencimiento
+                                </div>
+                                <div style={{ fontWeight: 700, fontSize: '0.95rem', color: paymentsAgency.is_subscription_expired ? '#dc2626' : 'var(--text-main)' }}>
+                                    {paymentsAgency.subscription_expires_at
+                                        ? formatDateShort(paymentsAgency.subscription_expires_at)
+                                        : 'Sin vencimiento'}
+                                </div>
+                                {paymentsAgency.days_remaining !== null && (
+                                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                                        {paymentsAgency.days_remaining === 0
+                                            ? 'Plazo vencido'
+                                            : `${paymentsAgency.days_remaining} días restantes`}
+                                    </div>
+                                )}
+                            </div>
+                            <div style={{ background: '#f8fafc', padding: '0.9rem 1rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <DollarSign size={13} /> Total abonado
+                                </div>
+                                <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#059669' }}>
+                                    {formatMoney(
+                                        paymentsAgency.subscription_payments_sum_amount ??
+                                            agencyPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+                                    )}
+                                </div>
+                                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                                    {agencyPayments.length} {agencyPayments.length === 1 ? 'pago registrado' : 'pagos registrados'}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Formulario de registro de pago */}
+                        <form
+                            onSubmit={handleRegisterPayment}
+                            style={{
+                                background: '#f8fafc',
+                                border: '1px solid var(--border)',
+                                borderRadius: '12px',
+                                padding: '1.25rem',
+                                marginBottom: '1.5rem',
+                            }}
+                        >
+                            <h4 style={{ margin: '0 0 1rem 0', fontSize: '0.95rem' }}>Registrar Nuevo Pago</h4>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.9rem', marginBottom: '0.9rem' }}>
+                                <div>
+                                    <label>Días *</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="3650"
+                                        required
+                                        style={{ marginBottom: 0, background: 'white' }}
+                                        value={paymentForm.days}
+                                        onChange={(e) => setPaymentForm({ ...paymentForm, days: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label>Monto ($) *</label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        required
+                                        placeholder="Ej: 50000"
+                                        style={{ marginBottom: 0, background: 'white' }}
+                                        value={paymentForm.amount}
+                                        onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label>Fecha de pago</label>
+                                    <input
+                                        type="date"
+                                        style={{ marginBottom: 0, background: 'white' }}
+                                        value={paymentForm.paid_at}
+                                        onChange={(e) => setPaymentForm({ ...paymentForm, paid_at: e.target.value })}
+                                    />
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                                <div style={{ flex: 1, minWidth: '220px' }}>
+                                    <label>Observación (opcional)</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Ej: Transferencia bancaria, Plan mensual..."
+                                        style={{ marginBottom: 0, background: 'white' }}
+                                        value={paymentForm.notes}
+                                        onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })}
+                                    />
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={submittingPayment}
+                                    className="btn"
+                                    style={{
+                                        background: '#059669',
+                                        color: 'white',
+                                        whiteSpace: 'nowrap',
+                                        padding: '0.78rem 1.35rem',
+                                    }}
+                                >
+                                    <DollarSign size={16} />
+                                    {submittingPayment ? 'Registrando...' : 'Registrar Pago'}
+                                </button>
+                            </div>
+
+                            {previewExpiry && (
+                                <div style={{ marginTop: '0.85rem', fontSize: '0.82rem', color: '#047857', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <Clock size={14} />
+                                    <span>
+                                        {previewExpiry.isStacking
+                                            ? `Se sumarán ${paymentForm.days} días al vencimiento actual → nuevo vencimiento: `
+                                            : `Nuevo vencimiento estimado (${paymentForm.days} días): `}
+                                        <strong>{formatDateShort(previewExpiry.date)}</strong>
+                                        {paymentsAgency.is_blocked ? ' (el acceso del tenant se reactivará automáticamente)' : ''}
+                                    </span>
+                                </div>
+                            )}
+                        </form>
+
+                        {/* Registros de pagos debajo del formulario */}
+                        <div>
+                            <h4 style={{ marginBottom: '0.75rem', fontSize: '0.95rem' }}>
+                                Registros de Pagos ({agencyPayments.length})
+                            </h4>
+
+                            {loadingPayments ? (
+                                <TenantLoader compact />
+                            ) : agencyPayments.length === 0 ? (
+                                <div style={{ textAlign: 'center', padding: '2rem', background: '#f8fafc', borderRadius: '10px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                                    Todavía no hay pagos registrados para esta inmobiliaria.
+                                </div>
+                            ) : (
+                                <div className="table-container" style={{ border: '1px solid var(--border)', borderRadius: '10px', overflow: 'hidden' }}>
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>Fecha</th>
+                                                <th>Días</th>
+                                                <th>Vigencia</th>
+                                                <th>Monto</th>
+                                                <th>Observación</th>
+                                                <th style={{ textAlign: 'right' }}>Acciones</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {agencyPayments.map((p) => (
+                                                <tr key={p.id}>
+                                                    <td style={{ fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
+                                                        {formatDateShort(p.paid_at)}
+                                                    </td>
+                                                    <td>
+                                                        <span className="badge" style={{ background: 'rgba(139, 92, 246, 0.1)', color: 'var(--secondary)' }}>
+                                                            +{p.days} días
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                                        {formatDateShort(p.starts_at)} → <strong style={{ color: 'var(--text-main)' }}>{formatDateShort(p.expires_at)}</strong>
+                                                    </td>
+                                                    <td style={{ fontWeight: 700, color: '#059669', whiteSpace: 'nowrap' }}>
+                                                        {formatMoney(p.amount)}
+                                                    </td>
+                                                    <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                                                        {p.notes || '—'}
+                                                    </td>
+                                                    <td style={{ textAlign: 'right' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeletePayment(p)}
+                                                            className="btn"
+                                                            style={{ padding: '0.4rem', background: '#fef2f2', color: '#ef4444' }}
+                                                            title="Eliminar registro"
+                                                        >
+                                                            <Trash2 size={15} />
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}
