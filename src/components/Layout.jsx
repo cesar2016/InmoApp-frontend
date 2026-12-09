@@ -73,7 +73,6 @@ const Layout = () => {
         navigate('/admin/agencies');
     };
 
-    const userInitial = (user?.name || user?.email || 'U').charAt(0).toUpperCase();
     const roleLabel = ROLE_LABELS[user?.role] || 'Usuario';
 
     return (
@@ -141,32 +140,15 @@ const Layout = () => {
                                 style={{ maxHeight: '60px', maxWidth: '220px', objectFit: 'contain' }}
                             />
                         ) : (
-                            <span style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                            <span translate="no" style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)' }}>
                                 {activeAgency?.name || 'InmoApp • Plataforma SaaS'}
                             </span>
                         )}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                        <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontSize: '0.9rem', fontWeight: '600' }}>{user?.name || 'Usuario'}</div>
-                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                                {activeAgency ? `${roleLabel} • ${activeAgency.name}` : roleLabel}
-                            </div>
-                        </div>
-                        <div style={{
-                            width: '40px',
-                            height: '40px',
-                            borderRadius: '50%',
-                            background: 'var(--gradient-secondary)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: 'white',
-                            fontWeight: 'bold',
-                            boxShadow: '0 4px 6px rgba(139, 92, 246, 0.2)'
-                        }}>
-                            {userInitial}
+                    <div style={{ display: 'flex', alignItems: 'center' }}>
+                        <div translate="no" style={{ fontSize: '0.95rem', fontWeight: '600', color: 'var(--text-main)' }}>
+                            {activeAgency?.name || roleLabel}
                         </div>
                     </div>
                 </header>
