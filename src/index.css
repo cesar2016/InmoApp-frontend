@@ -978,3 +978,116 @@ tr:hover td {
     grid-template-columns: 1fr;
   }
 }
+
+/* Tenant Logo Loader */
+.tenant-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  min-height: 50vh;
+  width: 100%;
+}
+
+.tenant-loader--fullscreen {
+  min-height: 100vh;
+  background: var(--background);
+}
+
+.tenant-loader--compact {
+  min-height: auto;
+  padding: 1.5rem 0;
+  gap: 0.85rem;
+}
+
+.tenant-loader__emblem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem 1.5rem;
+}
+
+.tenant-loader--compact .tenant-loader__emblem {
+  padding: 0.5rem 1rem;
+}
+
+.tenant-loader__halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 1.5rem;
+  background: radial-gradient(circle, color-mix(in srgb, var(--loader-accent, #f97316) 22%, transparent) 0%, transparent 70%);
+  animation: tenantHaloPulse 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.tenant-loader__logo {
+  position: relative;
+  max-height: 76px;
+  max-width: 220px;
+  object-fit: contain;
+  animation: tenantLogoFloat 1.8s ease-in-out infinite;
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.08));
+}
+
+.tenant-loader--compact .tenant-loader__logo {
+  max-height: 46px;
+  max-width: 150px;
+}
+
+.tenant-loader__track {
+  width: 140px;
+  height: 4px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  position: relative;
+}
+
+.tenant-loader--compact .tenant-loader__track {
+  width: 96px;
+  height: 3px;
+}
+
+.tenant-loader__bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 42%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--loader-accent, #f97316), var(--secondary, #8b5cf6));
+  animation: tenantBarSlide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes tenantLogoFloat {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translateY(-4px) scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes tenantHaloPulse {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.95;
+  }
+}
+
+@keyframes tenantBarSlide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}

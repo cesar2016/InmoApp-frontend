@@ -16,15 +16,12 @@ import AgencySettings from './pages/AgencySettings';
 import AdminAgencies from './pages/AdminAgencies';
 import Layout from './components/Layout';
 import BlockedModal from './components/BlockedModal';
+import TenantLoader from './components/TenantLoader';
 import './index.css';
 
 const PrivateRoute = ({ children }) => {
     const { user, loading } = useAuth();
-    if (loading) return (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
-            <div className="badge badge-warning" style={{ fontSize: '1rem', padding: '1rem 2rem' }}>Iniciando Sesión...</div>
-        </div>
-    );
+    if (loading) return <TenantLoader fullScreen />;
     return user ? children : <Navigate to="/login" />;
 };
 

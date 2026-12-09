@@ -3,6 +3,7 @@ import api from '../services/api';
 import { Plus, Edit2, Trash2, X, Search, Home as HomeIcon, MapPin, User, Hash, Info } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
+import TenantLoader from '../components/TenantLoader';
 
 const Properties = () => {
     const { success, error } = useToast();
@@ -155,7 +156,7 @@ const Properties = () => {
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Cargando datos...</td></tr>
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '1rem' }}><TenantLoader compact /></td></tr>
                             ) : properties.length === 0 ? (
                                 <tr><td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>No se encontraron propiedades.</td></tr>
                             ) : properties.map(p => (

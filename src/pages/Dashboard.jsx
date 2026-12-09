@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
+import TenantLoader from '../components/TenantLoader';
 import {
     AlertCircle,
     Calendar,
@@ -46,11 +47,7 @@ const Dashboard = () => {
         { name: 'Contratos', value: contractsCount, icon: <FileText />, color: '#3b82f6', bg: '#dbeafe' },
     ];
 
-    if (loading) return (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh' }}>
-            <div className="badge badge-warning" style={{ fontSize: '1rem', padding: '1rem 2rem' }}>Cargando Panel...</div>
-        </div>
-    );
+    if (loading) return <TenantLoader />;
 
     return (
         <div>

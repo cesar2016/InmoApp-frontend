@@ -16,6 +16,7 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
+import TenantLoader from '../components/TenantLoader';
 
 const EMPTY_AGENCY_FORM = {
     name: '',
@@ -235,7 +236,7 @@ const AdminAgencies = () => {
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Cargando inmobiliarias...</td></tr>
+                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '1rem' }}><TenantLoader compact /></td></tr>
                             ) : agencies.length === 0 ? (
                                 <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>No hay inmobiliarias registradas.</td></tr>
                             ) : agencies.map((agency) => (
@@ -474,7 +475,7 @@ const AdminAgencies = () => {
                         </form>
 
                         {loadingUsers ? (
-                            <p style={{ color: 'var(--text-muted)' }}>Cargando usuarios...</p>
+                            <TenantLoader compact />
                         ) : agencyUsers.length === 0 ? (
                             <p style={{ color: 'var(--text-muted)' }}>Esta inmobiliaria todavía no tiene usuarios.</p>
                         ) : (

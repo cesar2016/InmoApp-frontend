@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, X, Search, User, Phone, Mail, Home as HomeIcon, Sh
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import ReceiptModal from '../components/ReceiptModal';
+import TenantLoader from '../components/TenantLoader';
 
 const Tenants = () => {
     const { success, error } = useToast();
@@ -226,7 +227,7 @@ const Tenants = () => {
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Cargando datos...</td></tr>
+                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '1rem' }}><TenantLoader compact /></td></tr>
                             ) : !Array.isArray(tenants) || tenants.length === 0 ? (
                                 <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>No se encontraron inquilinos.</td></tr>
                             ) : tenants.map(tenant => {

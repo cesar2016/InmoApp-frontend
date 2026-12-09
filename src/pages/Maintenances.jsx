@@ -3,6 +3,7 @@ import api from '../services/api';
 import { Plus, X, Trash2, Wrench, Search, Home as HomeIcon, Calendar, DollarSign, AlertTriangle, Edit2 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
+import TenantLoader from '../components/TenantLoader';
 
 const Maintenances = () => {
     const { success, error } = useToast();
@@ -119,7 +120,7 @@ const Maintenances = () => {
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Cargando registros...</td></tr>
+                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '1rem' }}><TenantLoader compact /></td></tr>
                             ) : filteredMaintenances.length === 0 ? (
                                 <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>No hay mantenimientos registrados.</td></tr>
                             ) : filteredMaintenances.map(m => (

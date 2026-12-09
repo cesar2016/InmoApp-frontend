@@ -37,6 +37,7 @@ api.interceptors.response.use(
       localStorage.removeItem('token');
       localStorage.removeItem('active_agency_id');
       localStorage.removeItem('active_agency_cache');
+      localStorage.removeItem('user_agency_cache');
       window.dispatchEvent(
         new CustomEvent('app:blocked', {
           detail: {
@@ -51,6 +52,7 @@ api.interceptors.response.use(
       localStorage.removeItem('token');
       localStorage.removeItem('active_agency_id');
       localStorage.removeItem('active_agency_cache');
+      localStorage.removeItem('user_agency_cache');
     }
 
     return Promise.reject(error);

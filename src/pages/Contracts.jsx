@@ -3,6 +3,7 @@ import api from '../services/api';
 import { useLocation } from 'react-router-dom';
 import { Plus, X, Trash2, Search, FileText, Home as HomeIcon, User, Calendar, DollarSign, ArrowRight, Hash, Info, MapPin, Phone, Mail, UserCheck, Upload, Sparkles, CheckCircle2, AlertCircle, Loader2, Copy } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import TenantLoader from '../components/TenantLoader';
 
 const Contracts = () => {
     const { success, error } = useToast();
@@ -254,7 +255,7 @@ const Contracts = () => {
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '3rem' }}>Cargando contratos...</td></tr>
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '1rem' }}><TenantLoader compact /></td></tr>
                             ) : filteredContracts.map(c => (
                                 <tr key={c.id}>
                                     <td>

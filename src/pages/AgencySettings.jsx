@@ -3,6 +3,7 @@ import { Building2, Globe, Upload, Trash2, Save, Percent } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import TenantLoader from '../components/TenantLoader';
 
 /**
  * Optimiza logos raster pesados en el navegador (máx. 600px de lado) para acelerar
@@ -189,7 +190,7 @@ const AgencySettings = () => {
     };
 
     if (loading) {
-        return <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>Cargando configuración...</div>;
+        return <TenantLoader />;
     }
 
     return (
