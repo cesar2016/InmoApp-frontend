@@ -4,6 +4,69 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
+/**
+ * Optimiza logos raster pesados en el navegador (máx. 600px de lado) para acelerar
+ * la subida, evitar cortes de red y agilizar la generación de recibos PDF.
+ */
+const optimizeLogoFile = (file, maxDimension = 600) => {
+    if (!file || file.type === 'image/svg+xml') {
+        return Promise.resolve(file);
+    }
+
+    return new Promise((resolve) => {
+        const img = new Image();
+        const objectUrl = URL.createObjectURL(file);
+
+        img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+
+            const needsResize = img.width > maxDimension || img.height > maxDimension || file.size > 250 * 1024;
+            if (!needsResize) {
+                resolve(file);
+                return;
+            }
+
+            const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+            const width = Math.max(1, Math.round(img.width * scale));
+            const height = Math.max(1, Math.round(img.height * scale));
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                resolve(file);
+                return;
+            }
+
+            ctx.drawImage(img, 0, 0, width, height);
+
+            const outputType = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+            const ext = outputType === 'image/jpeg' ? 'jpg' : 'webp';
+
+            canvas.toBlob(
+                (blob) => {
+                    if (!blob || blob.size >= file.size) {
+                        resolve(file);
+                        return;
+                    }
+                    const baseName = (file.name || 'logo').replace(/\.[^.]+$/, '');
+                    resolve(new File([blob], `${baseName}.${ext}`, { type: outputType }));
+                },
+                outputType,
+                0.86
+            );
+        };
+
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            resolve(file);
+        };
+
+        img.src = objectUrl;
+    });
+};
+
 const AgencySettings = () => {
     const { updateActiveAgency } = useAuth();
     const { success, error } = useToast();
@@ -58,12 +121,13 @@ const AgencySettings = () => {
         fetchSettings();
     }, []);
 
-    const handleLogoChange = (e) => {
+    const handleLogoChange = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        setLogoFile(file);
+        const optimized = await optimizeLogoFile(file);
+        setLogoFile(optimized);
         setRemoveLogo(false);
-        setLogoPreview(URL.createObjectURL(file));
+        setLogoPreview(URL.createObjectURL(optimized));
     };
 
     const handleRemoveLogo = () => {
@@ -76,25 +140,35 @@ const AgencySettings = () => {
         e.preventDefault();
         setSaving(true);
         try {
-            const payload = new FormData();
-            payload.append('name', form.name);
-            payload.append('city', form.city);
-            payload.append('address', form.address);
-            payload.append('phone', form.phone);
-            payload.append('whatsapp', form.whatsapp);
-            payload.append('email', form.email);
-            if (form.primary_color) payload.append('primary_color', form.primary_color);
-            payload.append('commission_rate', String(form.commission_rate));
+            let res;
 
             if (logoFile) {
+                const payload = new FormData();
+                payload.append('name', form.name);
+                payload.append('city', form.city);
+                payload.append('address', form.address);
+                payload.append('phone', form.phone);
+                payload.append('whatsapp', form.whatsapp);
+                payload.append('email', form.email);
+                if (form.primary_color) payload.append('primary_color', form.primary_color);
+                payload.append('commission_rate', String(form.commission_rate));
                 payload.append('logo', logoFile);
-            } else if (removeLogo) {
-                payload.append('remove_logo', '1');
-            }
 
-            const res = await api.post('/agency/settings', payload, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
+                // Dejar que Axios/navegador definan Content-Type con el boundary correcto
+                res = await api.post('/agency/settings', payload);
+            } else {
+                res = await api.put('/agency/settings', {
+                    name: form.name,
+                    city: form.city || null,
+                    address: form.address || null,
+                    phone: form.phone || null,
+                    whatsapp: form.whatsapp || null,
+                    email: form.email || null,
+                    primary_color: form.primary_color || null,
+                    commission_rate: Number(form.commission_rate),
+                    remove_logo: removeLogo,
+                });
+            }
 
             updateActiveAgency(res.data);
             setLogoPreview(res.data.logo_url || null);
@@ -102,7 +176,13 @@ const AgencySettings = () => {
             setRemoveLogo(false);
             success('Configuración guardada correctamente');
         } catch (err) {
-            error(err.response?.data?.message || 'Error al guardar la configuración');
+            if (!err.response) {
+                error('Se perdió la conexión al guardar. Verificá tu red e intentá nuevamente.');
+            } else {
+                const validationErrors = err.response?.data?.errors;
+                const firstErr = validationErrors ? Object.values(validationErrors).flat()[0] : null;
+                error(firstErr || err.response?.data?.message || 'Error al guardar la configuración');
+            }
         } finally {
             setSaving(false);
         }
@@ -234,7 +314,7 @@ const AgencySettings = () => {
                                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Sin logo</span>
                             )}
                         </div>
-                        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
                             <label className="btn" style={{ background: '#f1f5f9', cursor: 'pointer', marginBottom: 0 }}>
                                 <Upload size={16} /> Subir Logo (PNG/JPG/WEBP)
                                 <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={handleLogoChange} style={{ display: 'none' }} />
@@ -243,6 +323,11 @@ const AgencySettings = () => {
                                 <button type="button" onClick={handleRemoveLogo} className="btn" style={{ background: '#fef2f2', color: '#ef4444' }}>
                                     <Trash2 size={16} /> Quitar
                                 </button>
+                            )}
+                            {logoFile && (
+                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                                    Listo ({Math.max(1, Math.round(logoFile.size / 1024))} KB)
+                                </span>
                             )}
                         </div>
                     </div>
