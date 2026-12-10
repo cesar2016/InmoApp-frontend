@@ -225,6 +225,7 @@ const AdminAgencies = () => {
             await api.post(`/admin/agencies/${usersAgency.id}/users/${user.id}/toggle-ban`);
             success(user.banned_at ? 'Usuario reactivado' : 'Usuario suspendido');
             openUsersModal(usersAgency);
+            fetchAgencies();
         } catch {
             error('Error al cambiar estado del usuario');
         }
@@ -426,6 +427,28 @@ const AdminAgencies = () => {
                                                 <div style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 600, marginTop: '2px' }}>
                                                     Abonado: {formatMoney(agency.subscription_payments_sum_amount)} ({agency.subscription_payments_count ?? 0})
                                                 </div>
+                                            )}
+                                            {Number(agency.banned_users_count || 0) > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openUsersModal(agency)}
+                                                    style={{
+                                                        marginTop: '4px',
+                                                        background: '#fef2f2',
+                                                        color: '#dc2626',
+                                                        border: 'none',
+                                                        borderRadius: '999px',
+                                                        padding: '2px 8px',
+                                                        fontSize: '0.74rem',
+                                                        fontWeight: 600,
+                                                        cursor: 'pointer',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '4px',
+                                                    }}
+                                                >
+                                                    <ShieldAlert size={12} /> {agency.banned_users_count} {agency.banned_users_count === 1 ? 'usuario bloqueado' : 'usuarios bloqueados'}
+                                                </button>
                                             )}
                                         </td>
                                         <td>
