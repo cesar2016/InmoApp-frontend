@@ -10,6 +10,10 @@ import {
     Calendar,
     Clock,
     Activity,
+    Monitor,
+    Smartphone,
+    Tablet,
+    Wifi,
     CheckCircle2,
     LogIn,
     Trash2,
@@ -98,6 +102,12 @@ const hasNewerActivity = (lastLoginAt, lastActiveAt) => {
     return activeMs - loginMs > 120_000;
 };
 
+const renderDeviceIcon = (deviceType, size = 16) => {
+    if (deviceType === 'mobile') return <Smartphone size={size} />;
+    if (deviceType === 'tablet') return <Tablet size={size} />;
+    return <Monitor size={size} />;
+};
+
 const computePreviewExpiry = (agency, daysVal, paidAtStr) => {
     const days = parseInt(daysVal, 10);
     if (!days || days < 1) return null;
@@ -161,6 +171,26 @@ const AdminAgencies = () => {
     const [loadingPayments, setLoadingPayments] = useState(false);
     const [submittingPayment, setSubmittingPayment] = useState(false);
     const [paymentForm, setPaymentForm] = useState(createInitialPaymentForm);
+
+    // Modal detalle de ingresos (IP y dispositivo)
+    const [sessionsAgency, setSessionsAgency] = useState(null);
+    const [sessionsData, setSessionsData] = useState(null);
+    const [loadingSessions, setLoadingSessions] = useState(false);
+
+    const openSessionsModal = async (agency, user = null) => {
+        setSessionsAgency(agency);
+        setSessionsData(null);
+        setLoadingSessions(true);
+        try {
+            const query = user?.id ? `?user_id=${user.id}` : '';
+            const res = await api.get(`/admin/agencies/${agency.id}/sessions${query}`);
+            setSessionsData(res.data || null);
+        } catch {
+            error('Error al cargar el detalle de ingresos de la inmobiliaria');
+        } finally {
+            setLoadingSessions(false);
+        }
+    };
 
     const fetchAgencies = async () => {
         setLoading(true);
@@ -496,52 +526,74 @@ const AdminAgencies = () => {
                                             )}
                                         </td>
                                         <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
-                                            {agency.last_login_at ? (
-                                                <div>
-                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: 'var(--text-main)' }}>
-                                                        <Clock size={13} color="var(--text-muted)" />
-                                                        <span>{formatDateTimeShort(agency.last_login_at)}</span>
+                                            {agency.last_login_at || agency.last_active_at ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openSessionsModal(agency)}
+                                                    title="Ver IP, dispositivo e historial de ingresos"
+                                                    style={{
+                                                        background: '#f8fafc',
+                                                        border: '1px solid var(--border)',
+                                                        borderRadius: '8px',
+                                                        padding: '0.4rem 0.6rem',
+                                                        textAlign: 'left',
+                                                        cursor: 'pointer',
+                                                        display: 'flex',
+                                                        flexDirection: 'column',
+                                                        gap: '2px',
+                                                        fontFamily: 'inherit',
+                                                    }}
+                                                >
+                                                    {agency.last_login_at ? (
+                                                        <>
+                                                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: 'var(--text-main)' }}>
+                                                                <Clock size={13} color="var(--secondary)" />
+                                                                <span>{formatDateTimeShort(agency.last_login_at)}</span>
+                                                            </div>
+                                                            {loginRelative && (
+                                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                                                    Ingreso: {loginRelative}
+                                                                </div>
+                                                            )}
+                                                            {showNewerActivity && (
+                                                                <div
+                                                                    style={{
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '4px',
+                                                                        fontSize: '0.74rem',
+                                                                        color: '#059669',
+                                                                        fontWeight: 600,
+                                                                    }}
+                                                                    title={`Última actividad registrada: ${formatDateTimeShort(agency.last_active_at)}`}
+                                                                >
+                                                                    <Activity size={12} />
+                                                                    <span>Activo: {activeRelative || formatDateTimeShort(agency.last_active_at)}</span>
+                                                                </div>
+                                                            )}
+                                                            {agency.latest_login_user?.email && (
+                                                                <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                                                                    {agency.latest_login_user.email}
+                                                                </div>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: '#059669' }}>
+                                                                <Activity size={13} />
+                                                                <span>{formatDateTimeShort(agency.last_active_at)}</span>
+                                                            </div>
+                                                            {activeRelative && (
+                                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                                                    Activo: {activeRelative}
+                                                                </div>
+                                                            )}
+                                                        </>
+                                                    )}
+                                                    <div style={{ fontSize: '0.71rem', color: 'var(--secondary)', fontWeight: 600, marginTop: '2px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                        <Monitor size={11} /> Ver IP y dispositivo
                                                     </div>
-                                                    {loginRelative && (
-                                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                                                            Ingreso: {loginRelative}
-                                                        </div>
-                                                    )}
-                                                    {showNewerActivity && (
-                                                        <div
-                                                            style={{
-                                                                display: 'inline-flex',
-                                                                alignItems: 'center',
-                                                                gap: '4px',
-                                                                fontSize: '0.74rem',
-                                                                color: '#059669',
-                                                                fontWeight: 600,
-                                                                marginTop: '3px',
-                                                            }}
-                                                            title={`Última actividad registrada: ${formatDateTimeShort(agency.last_active_at)}`}
-                                                        >
-                                                            <Activity size={12} />
-                                                            <span>Activo: {activeRelative || formatDateTimeShort(agency.last_active_at)}</span>
-                                                        </div>
-                                                    )}
-                                                    {agency.latest_login_user?.email && (
-                                                        <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                                                            {agency.latest_login_user.email}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            ) : agency.last_active_at ? (
-                                                <div>
-                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: '#059669' }}>
-                                                        <Activity size={13} />
-                                                        <span>{formatDateTimeShort(agency.last_active_at)}</span>
-                                                    </div>
-                                                    {activeRelative && (
-                                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                                                            Activo: {activeRelative}
-                                                        </div>
-                                                    )}
-                                                </div>
+                                                </button>
                                             ) : (
                                                 <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Sin ingresos</span>
                                             )}
@@ -769,18 +821,41 @@ const AdminAgencies = () => {
                                             <div>
                                                 <div style={{ fontWeight: 600 }}>{u.name} <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>({u.role})</span></div>
                                                 <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{u.email}</div>
-                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                                    {u.last_login_at ? (
-                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                            <Clock size={12} /> Último ingreso: {formatDateTimeShort(u.last_login_at)}{userLoginRel ? ` (${userLoginRel})` : ''}
-                                                        </span>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                    {u.last_login_at || u.last_active_at ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openSessionsModal(usersAgency, u)}
+                                                            title="Ver IP y dispositivo de este usuario"
+                                                            style={{
+                                                                background: 'white',
+                                                                border: '1px solid var(--border)',
+                                                                borderRadius: '6px',
+                                                                padding: '2px 8px',
+                                                                fontSize: '0.74rem',
+                                                                color: 'var(--text-main)',
+                                                                cursor: 'pointer',
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '6px',
+                                                                flexWrap: 'wrap',
+                                                                fontFamily: 'inherit',
+                                                            }}
+                                                        >
+                                                            {u.last_login_at && (
+                                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                    <Clock size={12} color="var(--secondary)" /> Último ingreso: {formatDateTimeShort(u.last_login_at)}{userLoginRel ? ` (${userLoginRel})` : ''}
+                                                                </span>
+                                                            )}
+                                                            {showUserActivity && (
+                                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#059669', fontWeight: 600 }}>
+                                                                    <Activity size={12} /> Activo: {formatDateTimeShort(u.last_active_at)}{userActiveRel ? ` (${userActiveRel})` : ''}
+                                                                </span>
+                                                            )}
+                                                            <span style={{ color: 'var(--secondary)', fontWeight: 600 }}>• Ver IP/dispositivo</span>
+                                                        </button>
                                                     ) : (
                                                         <span>Sin ingresos registrados</span>
-                                                    )}
-                                                    {showUserActivity && (
-                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#059669', fontWeight: 600 }}>
-                                                            <Activity size={12} /> Activo: {formatDateTimeShort(u.last_active_at)}{userActiveRel ? ` (${userActiveRel})` : ''}
-                                                        </span>
                                                     )}
                                                 </div>
                                             </div>
@@ -1028,6 +1103,235 @@ const AdminAgencies = () => {
                                 </div>
                             )}
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Detalle de Ingresos (IP y Dispositivo) */}
+            {sessionsAgency && (
+                <div
+                    className="modal-overlay"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) {
+                            setSessionsAgency(null);
+                            setSessionsData(null);
+                        }
+                    }}
+                    style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2100, padding: '1rem' }}
+                >
+                    <div className="card" style={{ width: '100%', maxWidth: '780px', maxHeight: '90vh', overflowY: 'auto', padding: '1.75rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.25rem', gap: '1rem' }}>
+                            <div>
+                                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1.25rem' }}>
+                                    <Monitor size={21} color="var(--secondary)" /> Detalle de Ingresos — {sessionsAgency.name}
+                                </h2>
+                                {sessionsData?.filtered_user ? (
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
+                                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                                            Filtrado por usuario: <strong>{sessionsData.filtered_user.name}</strong> ({sessionsData.filtered_user.email})
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => openSessionsModal(sessionsAgency)}
+                                            style={{ background: '#f1f5f9', border: 'none', borderRadius: '999px', padding: '2px 10px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--secondary)', cursor: 'pointer' }}
+                                        >
+                                            Ver toda la inmobiliaria
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', marginTop: '0.25rem', marginBottom: 0 }}>
+                                        Información de dirección IP, dispositivo y navegador del último acceso e historial reciente.
+                                    </p>
+                                )}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSessionsAgency(null);
+                                    setSessionsData(null);
+                                }}
+                                style={{ background: '#f8fafc', border: 'none', padding: '8px', borderRadius: '8px', cursor: 'pointer' }}
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        {loadingSessions ? (
+                            <TenantLoader compact />
+                        ) : !sessionsData?.latest_session ? (
+                            <div style={{ textAlign: 'center', padding: '2rem', background: '#f8fafc', borderRadius: '10px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                                No hay ingresos registrados todavía para esta inmobiliaria.
+                            </div>
+                        ) : (() => {
+                            const latest = sessionsData.latest_session;
+                            const logs = Array.isArray(sessionsData.logs) ? sessionsData.logs : [];
+                            const latestLoginRel = formatRelativeTime(latest.logged_in_at);
+                            const latestActiveRel = formatRelativeTime(latest.last_active_at);
+                            const showLatestActivity = hasNewerActivity(latest.logged_in_at, latest.last_active_at);
+                            const hasDifferentActiveIp = Boolean(
+                                latest.last_active_ip && latest.ip_address && latest.last_active_ip !== latest.ip_address
+                            );
+
+                            return (
+                                <>
+                                    {/* Tarjetas resumen del último acceso */}
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.85rem', marginBottom: '1rem' }}>
+                                        <div style={{ background: '#f8fafc', padding: '0.95rem 1rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                <Clock size={13} /> Último Ingreso
+                                            </div>
+                                            <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                                                {latest.logged_in_at ? formatDateTimeShort(latest.logged_in_at) : '—'}
+                                            </div>
+                                            {latestLoginRel && (
+                                                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                                    {latestLoginRel}
+                                                </div>
+                                            )}
+                                            {latest.user && (
+                                                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                                                    {latest.user.name} • <strong>{latest.user.email}</strong>
+                                                </div>
+                                            )}
+                                            {showLatestActivity && (
+                                                <div style={{ fontSize: '0.74rem', color: '#059669', fontWeight: 600, marginTop: '4px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                    <Activity size={12} /> Activo: {formatDateTimeShort(latest.last_active_at)}{latestActiveRel ? ` (${latestActiveRel})` : ''}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div style={{ background: '#f8fafc', padding: '0.95rem 1rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                <Wifi size={13} /> Dirección IP
+                                            </div>
+                                            {latest.ip_address ? (
+                                                <>
+                                                    <div style={{ fontWeight: 800, fontSize: '1.05rem', fontFamily: 'monospace', color: 'var(--text-main)' }}>
+                                                        {latest.ip_address}
+                                                    </div>
+                                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '3px' }}>
+                                                        {latest.source === 'activity'
+                                                            ? 'Detectada en actividad reciente'
+                                                            : 'Registrada al iniciar sesión'}
+                                                    </div>
+                                                    {hasDifferentActiveIp && (
+                                                        <div style={{ fontSize: '0.74rem', color: '#059669', fontWeight: 600, marginTop: '4px', fontFamily: 'monospace' }}>
+                                                            Actividad actual: {latest.last_active_ip}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-muted)' }}>Sin IP registrada aún</div>
+                                                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '3px' }}>
+                                                        Se capturará automáticamente en el próximo acceso.
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+
+                                        <div style={{ background: '#f8fafc', padding: '0.95rem 1rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                {renderDeviceIcon(latest.device?.device_type, 13)} Dispositivo
+                                            </div>
+                                            {latest.device ? (
+                                                <>
+                                                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                        <span style={{ color: 'var(--secondary)', display: 'inline-flex' }}>
+                                                            {renderDeviceIcon(latest.device.device_type, 16)}
+                                                        </span>
+                                                        <span>{latest.device.summary}</span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '6px' }}>
+                                                        <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(139, 92, 246, 0.1)', color: 'var(--secondary)', fontWeight: 600 }}>
+                                                            {latest.device.device_label}
+                                                        </span>
+                                                        {latest.device.os !== 'Desconocido' && (
+                                                            <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: '#e2e8f0', color: '#334155', fontWeight: 600 }}>
+                                                                {latest.device.os}
+                                                            </span>
+                                                        )}
+                                                        {latest.device.browser !== 'Desconocido' && (
+                                                            <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: '#ecfdf5', color: '#047857', fontWeight: 600 }}>
+                                                                {latest.device.browser}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-muted)' }}>Sin datos aún</div>
+                                                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '3px' }}>
+                                                        Se detectará automáticamente en el próximo acceso.
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {latest.user_agent && (
+                                        <div style={{ background: '#f8fafc', border: '1px solid var(--border)', borderRadius: '8px', padding: '0.6rem 0.85rem', marginBottom: '1.25rem', fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                                            <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>User-Agent: </span>
+                                            <span style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{latest.user_agent}</span>
+                                        </div>
+                                    )}
+
+                                    {/* Historial de inicios de sesión */}
+                                    <div>
+                                        <h4 style={{ marginBottom: '0.75rem', fontSize: '0.95rem' }}>
+                                            Historial de Inicios de Sesión ({logs.length})
+                                        </h4>
+                                        {logs.length === 0 ? (
+                                            <div style={{ textAlign: 'center', padding: '1.5rem', background: '#f8fafc', borderRadius: '10px', color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+                                                Todavía no hay inicios de sesión registrados en el historial detallado. Aparecerán a partir del próximo login.
+                                            </div>
+                                        ) : (
+                                            <div className="table-container" style={{ border: '1px solid var(--border)', borderRadius: '10px', overflow: 'hidden' }}>
+                                                <table>
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Fecha y Hora</th>
+                                                            <th>Usuario</th>
+                                                            <th>IP</th>
+                                                            <th>Dispositivo</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {logs.map((log) => (
+                                                            <tr key={log.id}>
+                                                                <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
+                                                                    {formatDateTimeShort(log.logged_in_at)}
+                                                                </td>
+                                                                <td style={{ fontSize: '0.82rem' }}>
+                                                                    <div style={{ fontWeight: 600 }}>{log.user?.name || '—'}</div>
+                                                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{log.user?.email || ''}</div>
+                                                                </td>
+                                                                <td style={{ fontSize: '0.82rem', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                                                                    {log.ip_address || '—'}
+                                                                </td>
+                                                                <td style={{ fontSize: '0.82rem' }} title={log.user_agent || ''}>
+                                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
+                                                                        <span style={{ color: 'var(--secondary)', display: 'inline-flex' }}>
+                                                                            {renderDeviceIcon(log.device?.device_type, 14)}
+                                                                        </span>
+                                                                        <span>{log.device?.summary || 'Desconocido'}</span>
+                                                                    </div>
+                                                                    {log.device && (
+                                                                        <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                                                                            {log.device.device_label}{log.device.os && log.device.os !== 'Desconocido' ? ` • ${log.device.os}` : ''}
+                                                                        </div>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
+                                </>
+                            );
+                        })()}
                     </div>
                 </div>
             )}
