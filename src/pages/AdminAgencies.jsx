@@ -9,6 +9,7 @@ import {
     DollarSign,
     Calendar,
     Clock,
+    Activity,
     CheckCircle2,
     LogIn,
     Trash2,
@@ -56,6 +57,45 @@ const formatDateShort = (value) => {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
     return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+const formatDateTimeShort = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value);
+    return d.toLocaleString('es-AR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    });
+};
+
+const formatRelativeTime = (value) => {
+    if (!value) return null;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    const diffMs = Date.now() - d.getTime();
+    if (diffMs < 60_000) return 'Hace instantes';
+    const diffMin = Math.floor(diffMs / 60_000);
+    if (diffMin < 60) return `Hace ${diffMin} min`;
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return `Hace ${diffHours} h`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return 'Hace 1 día';
+    if (diffDays < 30) return `Hace ${diffDays} días`;
+    return null;
+};
+
+const hasNewerActivity = (lastLoginAt, lastActiveAt) => {
+    if (!lastActiveAt) return false;
+    if (!lastLoginAt) return true;
+    const activeMs = new Date(lastActiveAt).getTime();
+    const loginMs = new Date(lastLoginAt).getTime();
+    if (Number.isNaN(activeMs) || Number.isNaN(loginMs)) return false;
+    return activeMs - loginMs > 120_000;
 };
 
 const computePreviewExpiry = (agency, daysVal, paidAtStr) => {
@@ -361,17 +401,21 @@ const AdminAgencies = () => {
                                 <th>Inmobiliaria</th>
                                 <th>Dominios Propios</th>
                                 <th>Métricas</th>
+                                <th>Última Sesión</th>
                                 <th>Suscripción / Estado</th>
                                 <th style={{ textAlign: 'right' }}>Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '1rem' }}><TenantLoader compact /></td></tr>
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '1rem' }}><TenantLoader compact /></td></tr>
                             ) : agencies.length === 0 ? (
-                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>No hay inmobiliarias registradas.</td></tr>
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>No hay inmobiliarias registradas.</td></tr>
                             ) : agencies.map((agency) => {
                                 const isExpiringSoon = !agency.is_blocked && agency.days_remaining !== null && agency.days_remaining <= 5;
+                                const loginRelative = formatRelativeTime(agency.last_login_at);
+                                const activeRelative = formatRelativeTime(agency.last_active_at);
+                                const showNewerActivity = hasNewerActivity(agency.last_login_at, agency.last_active_at);
                                 return (
                                     <tr key={agency.id}>
                                         <td>
@@ -449,6 +493,57 @@ const AdminAgencies = () => {
                                                 >
                                                     <ShieldAlert size={12} /> {agency.banned_users_count} {agency.banned_users_count === 1 ? 'usuario bloqueado' : 'usuarios bloqueados'}
                                                 </button>
+                                            )}
+                                        </td>
+                                        <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
+                                            {agency.last_login_at ? (
+                                                <div>
+                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: 'var(--text-main)' }}>
+                                                        <Clock size={13} color="var(--text-muted)" />
+                                                        <span>{formatDateTimeShort(agency.last_login_at)}</span>
+                                                    </div>
+                                                    {loginRelative && (
+                                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                                            Ingreso: {loginRelative}
+                                                        </div>
+                                                    )}
+                                                    {showNewerActivity && (
+                                                        <div
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                fontSize: '0.74rem',
+                                                                color: '#059669',
+                                                                fontWeight: 600,
+                                                                marginTop: '3px',
+                                                            }}
+                                                            title={`Última actividad registrada: ${formatDateTimeShort(agency.last_active_at)}`}
+                                                        >
+                                                            <Activity size={12} />
+                                                            <span>Activo: {activeRelative || formatDateTimeShort(agency.last_active_at)}</span>
+                                                        </div>
+                                                    )}
+                                                    {agency.latest_login_user?.email && (
+                                                        <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                                            {agency.latest_login_user.email}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ) : agency.last_active_at ? (
+                                                <div>
+                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: '#059669' }}>
+                                                        <Activity size={13} />
+                                                        <span>{formatDateTimeShort(agency.last_active_at)}</span>
+                                                    </div>
+                                                    {activeRelative && (
+                                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                                            Activo: {activeRelative}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Sin ingresos</span>
                                             )}
                                         </td>
                                         <td>
@@ -665,26 +760,46 @@ const AdminAgencies = () => {
                             <p style={{ color: 'var(--text-muted)' }}>Esta inmobiliaria todavía no tiene usuarios.</p>
                         ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                                {agencyUsers.map((u) => (
-                                    <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.65rem 0.9rem', background: '#f8fafc', borderRadius: '0.6rem' }}>
-                                        <div>
-                                            <div style={{ fontWeight: 600 }}>{u.name} <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>({u.role})</span></div>
-                                            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{u.email}</div>
+                                {agencyUsers.map((u) => {
+                                    const userLoginRel = formatRelativeTime(u.last_login_at);
+                                    const userActiveRel = formatRelativeTime(u.last_active_at);
+                                    const showUserActivity = hasNewerActivity(u.last_login_at, u.last_active_at);
+                                    return (
+                                        <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.65rem 0.9rem', background: '#f8fafc', borderRadius: '0.6rem' }}>
+                                            <div>
+                                                <div style={{ fontWeight: 600 }}>{u.name} <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>({u.role})</span></div>
+                                                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{u.email}</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                    {u.last_login_at ? (
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                            <Clock size={12} /> Último ingreso: {formatDateTimeShort(u.last_login_at)}{userLoginRel ? ` (${userLoginRel})` : ''}
+                                                        </span>
+                                                    ) : (
+                                                        <span>Sin ingresos registrados</span>
+                                                    )}
+                                                    {showUserActivity && (
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#059669', fontWeight: 600 }}>
+                                                            <Activity size={12} /> Activo: {formatDateTimeShort(u.last_active_at)}{userActiveRel ? ` (${userActiveRel})` : ''}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <button
+                                                onClick={() => handleToggleUserBan(u)}
+                                                className="btn"
+                                                style={{
+                                                    padding: '0.35rem 0.7rem',
+                                                    fontSize: '0.78rem',
+                                                    background: u.banned_at ? '#f0fdf4' : '#fef2f2',
+                                                    color: u.banned_at ? '#16a34a' : '#dc2626',
+                                                    flexShrink: 0,
+                                                }}
+                                            >
+                                                {u.banned_at ? 'Desbloquear' : 'Bloquear'}
+                                            </button>
                                         </div>
-                                        <button
-                                            onClick={() => handleToggleUserBan(u)}
-                                            className="btn"
-                                            style={{
-                                                padding: '0.35rem 0.7rem',
-                                                fontSize: '0.78rem',
-                                                background: u.banned_at ? '#f0fdf4' : '#fef2f2',
-                                                color: u.banned_at ? '#16a34a' : '#dc2626',
-                                            }}
-                                        >
-                                            {u.banned_at ? 'Desbloquear' : 'Bloquear'}
-                                        </button>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
